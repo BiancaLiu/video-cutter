@@ -579,7 +579,7 @@ $('aGo').onclick=async()=>{
     renderCues();
     aNote.textContent=`完成！共 ${cues.length} 句，辨識花了 ${Math.max(1,Math.round((performance.now()-tRun)/1000))} 秒。可以在右邊逐句修改，再匯出 SRT 或燒進影片。`;
   }catch(e){if(e.message==='stop')aNote.textContent='已停止。已辨識的部分保留在右邊。';else{console.error(e);aNote.textContent=e.message}}
-  asrBusy=false;$('aGo').disabled=false;$('aStop').hidden=true;aBar.hidden=true;
+  asrBusy=false;$('aStop').hidden=true;aBar.hidden=true;renderCues();render();
 };
 let asrConfirm=false;
 $('aStop').onclick=()=>{asrStop=true;if(asrW){asrW.terminate();asrW=null;for(const k in asrJobs)asrJobs[k]?.no?.(new Error('stop'));asrJobs={}}};

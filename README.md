@@ -16,13 +16,14 @@
   - **快速剪輯**：完全不重新編碼、畫質不變，起點會提早到最近的關鍵影格
 
 ### 字幕
+- **自動產生字幕**：在瀏覽器裡用 Whisper 語音辨識，中文影片可同時產生英文翻譯（第一次會下載模型，之後免下載；聲音不會上傳）
 - 載入 `.srt` 字幕檔（中文、英文、中英雙語都可以，可一次載入多個）
 - 逐句修改文字與時間、在目前時間新增字幕
 - 畫面上即時預覽，可選中文／英文／中英、字的大小、位置、外觀
 - 匯出中文、英文、中英 SRT
 - 把字幕燒進影片，輸出 MP4
 
-字幕可以搭配 [影片轉字幕工具](https://github.com/BiancaLiu/video-study-notes)（Windows、離線 Whisper 語音辨識）產生。
+也可以搭配 [影片轉字幕工具](https://github.com/BiancaLiu/video-study-notes)（Windows、離線 Whisper 語音辨識）產生。
 
 ## 快速鍵（剪輯片段分頁）
 
@@ -41,4 +42,5 @@
 ## 授權
 
 - 本專案：MIT License
+- 語音辨識使用 [Transformers.js](https://github.com/huggingface/transformers.js)（Apache-2.0）與 OpenAI Whisper 模型（MIT）；簡轉繁使用 [opencc-js](https://github.com/nk2028/opencc-js)（MIT）
 - 影音處理使用 [Mediabunny](https://github.com/Vanilagy/mediabunny)（MPL-2.0，授權見 `vendor/mediabunny-LICENSE.txt`）

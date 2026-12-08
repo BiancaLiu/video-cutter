@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>多段影片剪輯</title>
-<meta name="claude:search" content="在瀏覽器裡剪影片的小工具：開啟一支影片，邊播放邊標記起點與終點，一次加入多個片段，再把每段各自輸出成獨立的 MP4 檔。深色剪輯台風格，有縮圖時間軸、片段清單與進度條；另有字幕分頁，可載入 SRT、編輯中英字幕、預覽並燒進影片或匯出 SRT。類似簡易版的影片裁切、分割、trim 工具。">
+<meta name="claude:search" content="在瀏覽器裡剪影片的小工具：開啟一支影片，邊播放邊標記起點與終點，一次加入多個片段，再把每段各自輸出成獨立的 MP4 檔。深色剪輯台風格，有縮圖時間軸、片段清單與進度條；另有字幕分頁，可自動辨識語音產生中英字幕、載入 SRT、編輯、預覽並燒進影片或匯出 SRT。類似簡易版的影片裁切、分割、trim 工具。">
 <style>
 /* VOICE: 安靜、專注的剪輯台，工具本身就是主角
    IDEA: 剪接師的看片台——一條底片時間軸，紅色剪刀記號標出要留下的段落
@@ -171,9 +171,19 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:4px;padding:0 5px}
 </style>
 <div class="subp" id="subp" hidden>
   <section class="card">
-    <h2>字幕檔與樣式</h2>
-    <p class="note" style="margin-top:0">先用電腦上的「影片轉字幕工具」轉出 .srt（勾選英文字幕會多出 .en.srt 和 .zh-en.srt），再把字幕檔拖到這裡或按下方按鈕；也可以直接手動新增。</p>
-    <div class="row"><button class="go" id="sLoad">載入字幕檔 .srt</button><button id="sAdd">＋ 在目前時間新增一句</button></div>
+    <h2>自動產生字幕</h2>
+    <div class="fld" style="margin-top:0"><div>影片說的語言</div>
+      <div class="seg3" role="radiogroup" aria-label="影片語言"><label><input type="radio" name="al" value="zh" checked><span>中文</span></label><label><input type="radio" name="al" value="en"><span>英文</span></label></div></div>
+    <div class="opt" style="margin-top:12px">
+      <label><input type="checkbox" id="aTr" checked><span>同時產生英文翻譯<small>中文影片多做一份英文字幕，時間約多一倍。</small></span></label>
+    </div>
+    <div class="fld"><div>辨識模型</div>
+      <div class="seg3" role="radiogroup" aria-label="辨識模型"><label><input type="radio" name="am" value="onnx-community/whisper-base"><span>快速</span></label><label><input type="radio" name="am" value="onnx-community/whisper-small" checked><span>準確</span></label></div></div>
+    <div class="row"><button class="go" id="aGo">開始產生字幕</button><button id="aStop" hidden>停止</button></div>
+    <div class="bar" id="aBar" hidden style="margin-top:10px"><i></i></div>
+    <p class="note" id="aNote">第一次使用會下載辨識模型（快速約 80 MB、準確約 250 MB），之後存在瀏覽器裡不用再下載。影片的聲音不會上傳，辨識在你的電腦上進行；有獨立顯示卡的電腦會快很多。</p>
+    <h2 style="margin-top:22px">字幕檔與樣式</h2>
+    <div class="row"><button id="sLoad">載入字幕檔 .srt</button><button id="sAdd">＋ 在目前時間新增一句</button></div>
     <input type="file" id="sFile" accept=".srt,.vtt,text/plain" multiple hidden>
     <p class="note" id="sInfo"></p>
     <div class="fld"><div>畫面上顯示</div>
@@ -217,8 +227,8 @@ fileIn.addEventListener('change',()=>{if(fileIn.files[0])load(fileIn.files[0])})
 $('bNew').onclick=()=>{if(!busy&&!burning)fileIn.click()};
 
 async function load(f){
-  if(busy)return;
-  file=f;segs=[];sel=-1;inP=outP=null;cues=[];curCue=-1;$('bName').value='';$('sInfo').textContent='';
+  if(busy||asrBusy||burning)return;
+  file=f;segs=[];sel=-1;inP=outP=null;cues=[];curCue=-1;$('bName').value='';$('aNote').textContent=aNoteDefault;$('sInfo').textContent='';
   if(srcURL)URL.revokeObjectURL(srcURL);
   srcURL=URL.createObjectURL(f);vid.src=srcURL;vid.hidden=false;drop.hidden=true;
   $('tl').hidden=false;$('tabs').hidden=false;showTab(tab);$('thumbs').innerHTML='';
@@ -415,8 +425,8 @@ function renderCues(){
     <div class="x"><button data-a="go" title="跳到這句">▶</button><button data-a="del" title="刪除這句">刪除</button></div>
     <textarea rows="1" data-f="zh" placeholder="中文" aria-label="中文字幕">${esc(c.zh)}</textarea>
     <textarea rows="1" class="en" data-f="en" placeholder="English" aria-label="英文字幕">${esc(c.en)}</textarea></div>`).join('')
-    :`<div class="empty">還沒有字幕。<br>載入 .srt 字幕檔，或按「在目前時間新增一句」。</div>`;
-  $('sBurn').disabled=!cues.length||!input||burning||busy;
+    :`<div class="empty">還沒有字幕。<br>按左邊「開始產生字幕」自動辨識，也可以載入 .srt 或手動新增。</div>`;
+  $('sBurn').disabled=!cues.length||!input||burning||busy||asrBusy;$('aGo').disabled=!input||burning||asrBusy;
   for(const id of ['eZh','eEn','eBi'])$(id).disabled=!cues.length;
   drawOvl();
 }
@@ -479,7 +489,7 @@ function paintSubs(ctx,W,H,c,o){
 $('sBurn').onclick=async()=>{
   if(burning||!input||!cues.length)return;burning=true;vid.pause();renderCues();render();
   const o=opt(),bar=$('bBar'),note=$('bNote'),name=safe($('bName').value.replace(/\.mp4$/i,''))+'.mp4';bar.hidden=false;bar.firstElementChild.style.width='0';
-  const old=note.innerHTML;note.textContent='準備中…';
+  note.textContent='準備中…';
   try{
     const vt=await input.getPrimaryVideoTrack();if(!vt)throw new Error('找不到影像軌');
     const W=vt.displayWidth,H=vt.displayHeight;const cv=new OffscreenCanvas(W,H),ctx=cv.getContext('2d');
@@ -507,6 +517,71 @@ $('sBurn').onclick=async()=>{
   }catch(e){console.error(e);note.textContent='燒錄失敗：'+(e?.message||e)}
   burning=false;renderCues();render();
 };
+
+/* ---------- 自動產生字幕（瀏覽器內 Whisper） ---------- */
+let asrW=null,asrBusy=false,asrStop=false,asrJobs={},asrJobId=0;
+const aNote=$('aNote'),aBar=$('aBar'),aNoteDefault=aNote.textContent;
+function asrWorker(){if(asrW)return asrW;asrW=new Worker(new URL('./asr-worker.js',location.href),{type:'module'});
+  asrW.onmessage=({data:m})=>{if(m.type==='dl'){aNote.textContent=`下載辨識模型中… ${(m.loaded/1048576).toFixed(0)} / ${(m.total/1048576).toFixed(0)} MB（只有第一次）`;aBar.firstElementChild.style.width=(m.loaded/m.total*100)+'%'}
+    else if(m.type==='ready'){asrJobs.ready?.(m)}else{const j=asrJobs[m.id];if(j){delete asrJobs[m.id];m.type==='error'?j.no(new Error(m.message)):j.ok(m.segs)}else if(m.type==='error')asrJobs.readyErr?.(new Error(m.message))}};
+  asrW.onerror=e=>{const err=new Error(e.message||'辨識程式載入失敗');asrJobs.readyErr?.(err);for(const k in asrJobs)if(asrJobs[k]?.no)asrJobs[k].no(err)};
+  return asrW}
+const asrLoad=model=>new Promise((ok,no)=>{asrJobs.ready=ok;asrJobs.readyErr=no;asrWorker().postMessage({type:'load',model})});
+const asrRun=(audio,lang,task)=>new Promise((ok,no)=>{const id=++asrJobId;asrJobs[id]={ok,no};asrWorker().postMessage({type:'run',id,audio,lang,task})});
+
+async function audio16k(onp){
+  const at=await input.getPrimaryAudioTrack();if(!at)throw new Error('這支影片沒有聲音軌');
+  const sink=new MB.AudioBufferSink(at);const out=[];let total=0,pend=[],pendLen=0,rate=0,t0=null;
+  const flush=async()=>{if(!pendLen)return;const src=new Float32Array(pendLen);let o=0;for(const a of pend){src.set(a,o);o+=a.length}
+    const n=Math.round(pendLen*16000/rate);const oc=new OfflineAudioContext(1,Math.max(1,n),16000);const b=oc.createBuffer(1,pendLen,rate);b.copyToChannel(src,0);
+    const sn=oc.createBufferSource();sn.buffer=b;sn.connect(oc.destination);sn.start();const r=await oc.startRendering();out.push(r.getChannelData(0).slice());total+=r.length;pend=[];pendLen=0};
+  for await(const w of sink.buffers()){if(asrStop)throw new Error('stop');const ab=w.buffer;rate=ab.sampleRate;if(t0==null)t0=w.timestamp;
+    const m=new Float32Array(ab.length);for(let c=0;c<ab.numberOfChannels;c++){const d=ab.getChannelData(c);for(let i=0;i<d.length;i++)m[i]+=d[i]/ab.numberOfChannels}
+    pend.push(m);pendLen+=m.length;if(pendLen>=rate*60)await flush();onp(Math.min(1,(w.timestamp+w.duration)/dur))}
+  await flush();const all=new Float32Array(total);let o=0;for(const a of out){all.set(a,o);o+=a.length}
+  return {pcm:all,start:Math.max(0,t0||0)}}
+function windows(pcm){
+  const R=16000,F=1600,wins=[];let s=0;
+  const rms=(a,b)=>{let q=0;for(let i=a;i<b;i++)q+=pcm[i]*pcm[i];return Math.sqrt(q/Math.max(1,b-a))};
+  while(s<pcm.length){let e=Math.min(pcm.length,s+28*R);
+    if(e<pcm.length){let best=e,bv=Infinity;for(let x=s+18*R;x+F<=s+28*R;x+=F){const v=rms(x,x+F);if(v<bv){bv=v;best=x+F/2}}e=best}
+    wins.push([s,e,rms(s,e)]);s=e}
+  return wins}
+const HALLU=/字幕由|字幕志願|字幕提供|請不吝點贊|点赞订阅|點贊訂閱|明鏡與點點|明镜与点点|Amara\.org|感謝觀看|感谢观看|thanks? (you )?for watching|please subscribe/i;
+function clean(segs){return segs.filter(g=>g.t&&g.e>g.s&&!HALLU.test(g.t)&&!/^[\s.,。，!?！？…♪-]*$/.test(g.t))}
+
+$('aGo').onclick=async()=>{
+  if(asrBusy||burning||!input)return;
+  const lang=document.querySelector('input[name=al]:checked').value,model=document.querySelector('input[name=am]:checked').value,tr=lang==='zh'&&$('aTr').checked;
+  if(cues.length&&!asrConfirm){aNote.textContent='已經有字幕了，再按一次「開始產生字幕」會取代目前的字幕。';asrConfirm=true;return}
+  asrConfirm=false;asrBusy=true;asrStop=false;$('aGo').disabled=true;$('aStop').hidden=false;aBar.hidden=false;aBar.firstElementChild.style.width='0';vid.pause();
+  const tStart=performance.now();
+  try{
+    aNote.textContent='讀取影片聲音中…';
+    const {pcm,start}=await audio16k(p=>{aBar.firstElementChild.style.width=p*100+'%';aNote.textContent=`讀取影片聲音中… ${Math.round(p*100)}%`});
+    aNote.textContent='載入辨識模型中…';aBar.firstElementChild.style.width='0';
+    let dev;try{dev=(await asrLoad(model)).device}catch(e){throw new Error('辨識模型載入失敗：'+e.message+'。請確認網路連線，並用 GitHub 網址版（https://biancaliu.github.io/video-cutter/）開啟。')}
+    const wins=windows(pcm),passes=tr?[['zh','transcribe'],['zh','translate']]:[[lang,'transcribe']];
+    const res={transcribe:[],translate:[]};let done=0;const totalW=wins.length*passes.length;
+    for(const [l,task] of passes){
+      for(const [a,b,lv] of wins){
+        if(asrStop)throw new Error('stop');
+        if(lv>0.004){const segs=await asrRun(pcm.slice(a,b),l,task);const off=start+a/16000,len=(b-a)/16000;
+          for(const g of clean(segs))res[task].push({s:off+Math.max(0,g.s),e:off+Math.min(len,g.e>g.s?g.e:len),t:g.t})}
+        done++;const p=done/totalW,el=(performance.now()-tStart)/1000;
+        aBar.firstElementChild.style.width=p*100+'%';
+        aNote.textContent=`${task==='translate'?'翻譯成英文':'辨識'}中… ${Math.round(p*100)}%　已處理到 ${fmt(b/16000+start).replace(/\.\d+$/,'')}／${fmt(dur).replace(/\.\d+$/,'')}`+(p>.05?`，約剩 ${Math.ceil(el/p*(1-p)/60)} 分鐘`:'')+(dev==='webgpu'?'（顯示卡加速）':'');
+        if(!tr||task==='transcribe'){cues=res.transcribe.map(g=>lang==='en'?{s:g.s,e:g.e,zh:'',en:g.t}:{s:g.s,e:g.e,zh:g.t,en:''});renderCues()}
+      }
+    }
+    if(tr){cues=res.transcribe.map(g=>({s:g.s,e:g.e,zh:g.t,en:''}));for(const g of res.translate){const i=overlapIdx(cues,g.s,g.e);if(i>=0)cues[i].en=(cues[i].en?cues[i].en+' ':'')+g.t}}
+    renderCues();
+    aNote.textContent=`完成！共 ${cues.length} 句，花了 ${Math.max(1,Math.round((performance.now()-tStart)/60000))} 分鐘。可以在右邊逐句修改，再匯出 SRT 或燒進影片。`;
+  }catch(e){if(e.message==='stop')aNote.textContent='已停止。已辨識的部分保留在右邊。';else{console.error(e);aNote.textContent=e.message}}
+  asrBusy=false;$('aGo').disabled=false;$('aStop').hidden=true;aBar.hidden=true;
+};
+let asrConfirm=false;
+$('aStop').onclick=()=>{asrStop=true;if(asrW){asrW.terminate();asrW=null;for(const k in asrJobs)asrJobs[k]?.no?.(new Error('stop'));asrJobs={}}};
 
 render();
 }

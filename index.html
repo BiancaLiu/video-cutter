@@ -181,7 +181,7 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:4px;padding:0 5px}
       <div class="seg3" role="radiogroup" aria-label="辨識模型"><label><input type="radio" name="am" value="onnx-community/whisper-base"><span>快速</span></label><label><input type="radio" name="am" value="onnx-community/whisper-small" checked><span>準確</span></label></div></div>
     <div class="row"><button class="go" id="aGo">開始產生字幕</button><button id="aStop" hidden>停止</button></div>
     <div class="bar" id="aBar" hidden style="margin-top:10px"><i></i></div>
-    <p class="note" id="aNote">第一次使用會下載辨識模型（快速約 80 MB、準確約 250 MB），之後存在瀏覽器裡不用再下載。影片的聲音不會上傳，辨識在你的電腦上進行；有獨立顯示卡的電腦會快很多。</p>
+    <p class="note" id="aNote">第一次使用會下載辨識模型（快速約 200 MB，準確更大），只下載一次，之後存在瀏覽器裡。影片的聲音不會上傳，辨識在你的電腦上進行；有獨立顯示卡的電腦會快很多。</p>
     <h2 style="margin-top:22px">字幕檔與樣式</h2>
     <div class="row"><button id="sLoad">載入字幕檔 .srt</button><button id="sAdd">＋ 在目前時間新增一句</button></div>
     <input type="file" id="sFile" accept=".srt,.vtt,text/plain" multiple hidden>
@@ -561,6 +561,7 @@ $('aGo').onclick=async()=>{
     const {pcm,start}=await audio16k(p=>{aBar.firstElementChild.style.width=p*100+'%';aNote.textContent=`讀取影片聲音中… ${Math.round(p*100)}%`});
     aNote.textContent='載入辨識模型中…';aBar.firstElementChild.style.width='0';
     let dev;try{dev=(await asrLoad(model)).device}catch(e){throw new Error('辨識模型載入失敗：'+e.message+'。請確認網路連線，並用 GitHub 網址版（https://biancaliu.github.io/video-cutter/）開啟。')}
+    const tRun=performance.now();
     const wins=windows(pcm),passes=tr?[['zh','transcribe'],['zh','translate']]:[[lang,'transcribe']];
     const res={transcribe:[],translate:[]};let done=0;const totalW=wins.length*passes.length;
     for(const [l,task] of passes){
@@ -568,7 +569,7 @@ $('aGo').onclick=async()=>{
         if(asrStop)throw new Error('stop');
         if(lv>0.004){const segs=await asrRun(pcm.slice(a,b),l,task);const off=start+a/16000,len=(b-a)/16000;
           for(const g of clean(segs))res[task].push({s:off+Math.max(0,g.s),e:off+Math.min(len,g.e>g.s?g.e:len),t:g.t})}
-        done++;const p=done/totalW,el=(performance.now()-tStart)/1000;
+        done++;const p=done/totalW,el=(performance.now()-tRun)/1000;
         aBar.firstElementChild.style.width=p*100+'%';
         aNote.textContent=`${task==='translate'?'翻譯成英文':'辨識'}中… ${Math.round(p*100)}%　已處理到 ${fmt(b/16000+start).replace(/\.\d+$/,'')}／${fmt(dur).replace(/\.\d+$/,'')}`+(p>.05?`，約剩 ${Math.ceil(el/p*(1-p)/60)} 分鐘`:'')+(dev==='webgpu'?'（顯示卡加速）':'');
         if(!tr||task==='transcribe'){cues=res.transcribe.map(g=>lang==='en'?{s:g.s,e:g.e,zh:'',en:g.t}:{s:g.s,e:g.e,zh:g.t,en:''});renderCues()}
@@ -576,7 +577,7 @@ $('aGo').onclick=async()=>{
     }
     if(tr){cues=res.transcribe.map(g=>({s:g.s,e:g.e,zh:g.t,en:''}));for(const g of res.translate){const i=overlapIdx(cues,g.s,g.e);if(i>=0)cues[i].en=(cues[i].en?cues[i].en+' ':'')+g.t}}
     renderCues();
-    aNote.textContent=`完成！共 ${cues.length} 句，花了 ${Math.max(1,Math.round((performance.now()-tStart)/60000))} 分鐘。可以在右邊逐句修改，再匯出 SRT 或燒進影片。`;
+    aNote.textContent=`完成！共 ${cues.length} 句，辨識花了 ${Math.max(1,Math.round((performance.now()-tRun)/1000))} 秒。可以在右邊逐句修改，再匯出 SRT 或燒進影片。`;
   }catch(e){if(e.message==='stop')aNote.textContent='已停止。已辨識的部分保留在右邊。';else{console.error(e);aNote.textContent=e.message}}
   asrBusy=false;$('aGo').disabled=false;$('aStop').hidden=true;aBar.hidden=true;
 };
